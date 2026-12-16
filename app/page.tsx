@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { generateClient } from "aws-amplify/data";
 import type { Schema } from "@/amplify/data/resource";
 import { Amplify } from "aws-amplify";
@@ -50,6 +50,8 @@ const catalogPreview = [
 
 export default function App() {
   const [todos, setTodos] = useState<Array<Schema["Todo"]["type"]>>([]);
+  const [contactStatus, setContactStatus] = useState("");
+  const [isContactSubmitting, setIsContactSubmitting] = useState(false);
 
   useEffect(() => {
     const subscription = client.models.Todo.observeQuery().subscribe({
@@ -63,6 +65,80 @@ export default function App() {
     const content = window.prompt("Add a note to the Amplify data demo");
     if (content?.trim()) {
       void client.models.Todo.create({ content: content.trim() });
+    }
+  }
+
+  async function submitContactForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const name = String(formData.get("name") ?? "");
+    const contact = String(formData.get("contact") ?? "");
+    const need = String(formData.get("need") ?? "");
+    const message = String(formData.get("message") ?? "");
+    const website = String(formData.get("website") ?? "");
+
+    if (name.trim().length < 2) {
+      setContactStatus("Vui lòng nhập họ tên có ít nhất 2 ký tự.");
+      return;
+    }
+    if (!contact.trim()) {
+      setContactStatus("Vui lòng nhập email hoặc số điện thoại liên hệ.");
+      return;
+    }
+    if (
+      contact.includes("@") &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())
+    ) {
+      setContactStatus("Vui lòng nhập email hợp lệ hoặc số điện thoại.");
+      return;
+    }
+    if (!need) {
+      setContactStatus("Vui lòng chọn nhu cầu của bạn.");
+      return;
+    }
+    if (message.trim().length < 3) {
+      setContactStatus("Nội dung tin nhắn cần có ít nhất 3 ký tự.");
+      return;
+    }
+
+    setIsContactSubmitting(true);
+    setContactStatus("");
+    try {
+      const response = await fetch(
+        "https://ojzr65eg5dtq45plhenl5kqysu0iwazd.lambda-url.ap-southeast-2.on.aws/",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim(),
+            contact: contact.trim(),
+            need,
+            message: message.trim(),
+            website,
+          }),
+        },
+      );
+      const body: unknown = await response.json();
+      const bodyRecord =
+        typeof body === "object" && body !== null
+          ? (body as Record<string, unknown>)
+          : {};
+
+      if (response.ok && bodyRecord.ok === true) {
+        form.reset();
+        setContactStatus("Đã gửi lời nhắn thành công. Cảm ơn bạn!");
+      } else {
+        setContactStatus(
+          typeof bodyRecord.message === "string" && bodyRecord.message.trim()
+            ? bodyRecord.message
+            : "Chưa thể gửi lời nhắn. Vui lòng thử lại sau.",
+        );
+      }
+    } catch {
+      setContactStatus("Chưa thể gửi lời nhắn. Vui lòng thử lại sau.");
+    } finally {
+      setIsContactSubmitting(false);
     }
   }
 
@@ -322,6 +398,72 @@ export default function App() {
             giaan1592005@gmail.com <span aria-hidden="true">↗</span>
           </a>
         </div>
+        <form
+          className={styles.contactForm}
+          onSubmit={submitContactForm}
+          noValidate
+        >
+          <h3>Gửi lời nhắn</h3>
+          <div className={styles.contactFields}>
+            <label className={styles.contactField}>
+              Họ tên
+              <input
+                name="name"
+                type="text"
+                required
+                maxLength={100}
+                autoComplete="name"
+              />
+            </label>
+            <label className={styles.contactField}>
+              Email hoặc số điện thoại liên hệ
+              <input
+                name="contact"
+                type="text"
+                required
+                maxLength={120}
+                autoComplete="email"
+              />
+            </label>
+            <label className={styles.contactField}>
+              Nhu cầu
+              <select name="need" required defaultValue="">
+                <option value="" disabled>
+                  Chọn nhu cầu
+                </option>
+                <option value="website-shop">Làm website/shop</option>
+                <option value="ai-content">AI/content</option>
+                <option value="internship-job">Thực tập/việc làm</option>
+                <option value="other">Khác</option>
+              </select>
+            </label>
+            <label
+              className={`${styles.contactField} ${styles.contactFieldFull}`}
+            >
+              Nội dung tin nhắn
+              <textarea name="message" required maxLength={2000} rows={5} />
+            </label>
+            <input
+              className={styles.honeypot}
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+            />
+          </div>
+          <button
+            className={styles.contactSubmit}
+            type="submit"
+            disabled={isContactSubmitting}
+          >
+            {isContactSubmitting ? "Đang gửi..." : "Gửi lời nhắn"}
+            {!isContactSubmitting && <span aria-hidden="true">↗</span>}
+          </button>
+          <p className={styles.contactStatus} aria-live="polite" role="status">
+            {contactStatus}
+          </p>
+        </form>
         <div className={styles.footerBottom}>
           <span>© 2026 Trương Lê Gia Ân</span>
           <a
